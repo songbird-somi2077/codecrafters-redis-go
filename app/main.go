@@ -19,18 +19,23 @@ func main() {
 		fmt.Println("Failed to bind to port 6379")
 		os.Exit(1)
 	}
-	conn, err := l.Accept()
-	if err != nil {
-		fmt.Println("Error accepting connection: ", err.Error())
-		os.Exit(1)
-	}
 
-	buf := make([]byte, 1024)
 	for {
-		_, err := conn.Read(buf)
+		conn, err := l.Accept()
 		if err != nil {
-			break
+			fmt.Println("Error accepting connection: ", err.Error())
+			os.Exit(1)
 		}
-		conn.Write([]byte("+PONG\r\n"))
+
+		go func() {
+			buf := make([]byte, 1024)
+			for {
+				_, err := conn.Read(buf)
+				if err != nil {
+					break
+				}
+				conn.Write([]byte("+PONG\r\n"))
+			}
+		}()
 	}
 }
