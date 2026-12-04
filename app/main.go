@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"strings"
 )
 
 // Ensures gofmt doesn't remove the "net" and "os" imports in stage 1 (feel free to remove this!)
@@ -38,6 +39,15 @@ func handleConn(conn net.Conn) {
 		if err != nil {
 			break
 		}
-		conn.Write([]byte("+PONG\r\n"))
+		parts := strings.Split(string(buf), "\r\n")
+		var ret string
+		switch parts[2] {
+		case "ECHO":
+			ret = parts[3] + "\r\n" + parts[4] + "\r\n"
+		case "PING":
+			ret = "+PONG\r\n"
+		}
+
+		conn.Write([]byte(ret))
 	}
 }
