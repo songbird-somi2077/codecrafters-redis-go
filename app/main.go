@@ -27,15 +27,17 @@ func main() {
 			os.Exit(1)
 		}
 
-		go func() {
-			buf := make([]byte, 1024)
-			for {
-				_, err := conn.Read(buf)
-				if err != nil {
-					break
-				}
-				conn.Write([]byte("+PONG\r\n"))
-			}
-		}()
+		go handleConn(conn)
+	}
+}
+
+func handleConn(conn net.Conn) {
+	buf := make([]byte, 1024)
+	for {
+		_, err := conn.Read(buf)
+		if err != nil {
+			break
+		}
+		conn.Write([]byte("+PONG\r\n"))
 	}
 }
