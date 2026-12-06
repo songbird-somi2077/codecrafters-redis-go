@@ -28,11 +28,13 @@ func main() {
 			os.Exit(1)
 		}
 
-		go handleConn(conn)
+		M := make(map[string]string)
+
+		go handleConn(conn, M)
 	}
 }
 
-func handleConn(conn net.Conn) {
+func handleConn(conn net.Conn, M map[string]string) {
 	buf := make([]byte, 1024)
 	for {
 		_, err := conn.Read(buf)
@@ -46,6 +48,16 @@ func handleConn(conn net.Conn) {
 			ret = parts[3] + "\r\n" + parts[4] + "\r\n"
 		case "PING":
 			ret = "+PONG\r\n"
+		case "SET":
+			M[parts[4]] = parts[6]
+			ret = "+OK\r\n"
+		case "GET":
+			str, ok := M[parts[4]]
+			if !ok {
+				ret = "$-1\r\n"
+			} else {
+				ret = "$" + fmt.Sprint(len(str)) + "\r\n" + str + "\r\n"
+			}
 		}
 
 		conn.Write([]byte(ret))
