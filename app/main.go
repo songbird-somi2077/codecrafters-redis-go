@@ -4,12 +4,15 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // Ensures gofmt doesn't remove the "net" and "os" imports in stage 1 (feel free to remove this!)
 var _ = net.Listen
 var _ = os.Exit
+var db = make(map[string]string)
 
 func main() {
 	// You can use print statements as follows for debugging, they'll be visible when running tests.
@@ -20,7 +23,6 @@ func main() {
 		fmt.Println("Failed to bind to port 6379")
 		os.Exit(1)
 	}
-
 	for {
 		conn, err := l.Accept()
 		if err != nil {
@@ -28,38 +30,50 @@ func main() {
 			os.Exit(1)
 		}
 
-		M := make(map[string]string)
-
-		go handleConn(conn, M)
+		go handleConn(conn)
 	}
 }
 
-func handleConn(conn net.Conn, M map[string]string) {
+func handleConn(conn net.Conn) {
+	defer conn.Close()
 	buf := make([]byte, 1024)
 	for {
-		_, err := conn.Read(buf)
+		n, err := conn.Read(buf)
 		if err != nil {
 			break
 		}
-		parts := strings.Split(string(buf), "\r\n")
-		var ret string
-		switch parts[2] {
-		case "ECHO":
-			ret = parts[3] + "\r\n" + parts[4] + "\r\n"
-		case "PING":
-			ret = "+PONG\r\n"
-		case "SET":
-			M[parts[4]] = parts[6]
-			ret = "+OK\r\n"
-		case "GET":
-			str, ok := M[parts[4]]
+		parts := strings.Split(string(buf[:n]), "\r\n")
+		switch strings.ToLower(parts[2]) {
+		case "echo":
+			conn.Write(encodeBulkString(parts[4]))
+		case "ping":
+			conn.Write(encodeSimpleString("PONG"))
+		case "set":
+			db[parts[4]] = parts[6]
+			if len(parts) > 8 && strings.ToLower(parts[8]) == "px" {
+				go func() {
+					sec, _ := strconv.Atoi(parts[10])
+					time.Sleep(time.Duration(sec) * time.Millisecond)
+					delete(db, parts[4])
+				}()
+			}
+			conn.Write(encodeSimpleString("OK"))
+		case "get":
+			str, ok := db[parts[4]]
 			if !ok {
-				ret = "$-1\r\n"
+				conn.Write([]byte("$-1\r\n"))
 			} else {
-				ret = "$" + fmt.Sprint(len(str)) + "\r\n" + str + "\r\n"
+				conn.Write(encodeBulkString(str))
 			}
 		}
 
-		conn.Write([]byte(ret))
 	}
+}
+
+func encodeSimpleString(str string) []byte {
+	return []byte(fmt.Sprintf("+%s\r\n", str))
+}
+
+func encodeBulkString(str string) []byte {
+	return []byte(fmt.Sprintf("$%d\r\n%s\r\n", len(str), str))
 }
