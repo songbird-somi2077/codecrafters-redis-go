@@ -13,6 +13,7 @@ import (
 var _ = net.Listen
 var _ = os.Exit
 var db = make(map[string]string)
+var db_list = make(map[string][]string)
 
 func main() {
 	// You can use print statements as follows for debugging, they'll be visible when running tests.
@@ -65,8 +66,10 @@ func handleConn(conn net.Conn) {
 			} else {
 				conn.Write(encodeBulkString(str))
 			}
+		case "rpush":
+			db_list[parts[4]] = append(db_list[parts[4]], parts[6])
+			conn.Write(encodeInteger(len(db_list[parts[4]])))
 		}
-
 	}
 }
 
@@ -76,4 +79,8 @@ func encodeSimpleString(str string) []byte {
 
 func encodeBulkString(str string) []byte {
 	return []byte(fmt.Sprintf("$%d\r\n%s\r\n", len(str), str))
+}
+
+func encodeInteger(x int) []byte {
+	return []byte(fmt.Sprintf(":%d\r\n", x))
 }
