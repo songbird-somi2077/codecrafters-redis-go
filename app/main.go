@@ -106,6 +106,32 @@ func handleConn(conn net.Conn) {
 				dbList[commands[1]] = append(dbList[commands[1]], commands[i])
 			}
 			conn.Write(encodeInteger(len(dbList[commands[1]])))
+		case "lrange":
+			if len(commands) < 3 {
+				conn.Write(encodeError("wrong number of arguments for 'lrange' command"))
+				continue
+			}
+
+			l, err := strconv.Atoi(commands[2])
+			if err != nil {
+				conn.Write(encodeError(err.Error()))
+				continue
+			}
+			if l >= len(dbList[commands[1]]) {
+				conn.Write([]byte("*0\r\n"))
+				continue
+			}
+			r, err := strconv.Atoi(commands[3])
+			if err != nil {
+				conn.Write(encodeError(err.Error()))
+				continue
+			}
+			if l > r {
+				conn.Write([]byte("*0\r\n"))
+				continue
+			}
+			r = min(r, len(dbList[commands[1]])-1)
+			conn.Write(encodeArray(dbList[commands[1]][l : r+1]))
 		}
 	}
 }
@@ -120,6 +146,15 @@ func encodeBulkString(str string) []byte {
 
 func encodeInteger(x int) []byte {
 	return []byte(fmt.Sprintf(":%d\r\n", x))
+}
+
+func encodeArray(arr []string) []byte {
+	n := len(arr)
+	ret := fmt.Sprintf("*%d\r\n", n)
+	for i := 0; i < n; i++ {
+		ret += fmt.Sprintf("$%d\r\n%s\r\n", len(arr[i]), arr[i])
+	}
+	return []byte(ret)
 }
 
 func encodeError(str string) []byte {
