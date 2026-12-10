@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"fmt"
 	"net"
 	"os"
@@ -13,7 +14,7 @@ import (
 var _ = net.Listen
 var _ = os.Exit
 var db = make(map[string]string)
-var db_list = make(map[string][]string)
+var dbList = make(map[string][]string)
 
 func main() {
 	// You can use print statements as follows for debugging, they'll be visible when running tests.
@@ -37,38 +38,74 @@ func main() {
 
 func handleConn(conn net.Conn) {
 	defer conn.Close()
-	buf := make([]byte, 1024)
+	r := bufio.NewReader(conn)
 	for {
-		n, err := conn.Read(buf)
+		commands, err := readArray(r)
 		if err != nil {
 			break
 		}
-		parts := strings.Split(string(buf[:n]), "\r\n")
-		switch strings.ToLower(parts[2]) {
+		if len(commands) == 0 {
+			conn.Write(encodeError("no command"))
+			continue
+		}
+		switch strings.ToLower(commands[0]) {
 		case "echo":
-			conn.Write(encodeBulkString(parts[4]))
+			if len(commands) != 2 {
+				conn.Write(encodeError("wrong number of arguments for 'echo' command"))
+				continue
+			}
+			conn.Write(encodeBulkString(commands[1]))
 		case "ping":
 			conn.Write(encodeSimpleString("PONG"))
 		case "set":
-			db[parts[4]] = parts[6]
-			if len(parts) > 8 && strings.ToLower(parts[8]) == "px" {
+			if len(commands) != 3 && len(commands) != 5 {
+				conn.Write(encodeError("wrong number of arguments for 'set' command"))
+				continue
+			}
+			if len(commands) == 5 && strings.ToLower(commands[3]) != "px" {
+				conn.Write(encodeError("wrong option for 'set' command"))
+				continue
+			}
+			if len(commands) == 5 {
+				sec, err := strconv.Atoi(commands[4])
+				if err != nil {
+					conn.Write(encodeError(err.Error()))
+					continue
+				}
+				if sec <= 0 {
+					conn.Write(encodeError("expected positive second for option"))
+					continue
+				}
+				db[commands[1]] = commands[2]
 				go func() {
-					sec, _ := strconv.Atoi(parts[10])
 					time.Sleep(time.Duration(sec) * time.Millisecond)
-					delete(db, parts[4])
+					delete(db, commands[1])
 				}()
+			} else if len(commands) == 3 {
+				db[commands[1]] = commands[2]
 			}
 			conn.Write(encodeSimpleString("OK"))
+
 		case "get":
-			str, ok := db[parts[4]]
+			if len(commands) != 2 {
+				conn.Write(encodeError("wrong number of arguments for 'get' command"))
+				continue
+			}
+			str, ok := db[commands[1]]
 			if !ok {
 				conn.Write([]byte("$-1\r\n"))
 			} else {
 				conn.Write(encodeBulkString(str))
 			}
 		case "rpush":
-			db_list[parts[4]] = append(db_list[parts[4]], parts[6])
-			conn.Write(encodeInteger(len(db_list[parts[4]])))
+			if len(commands) < 3 {
+				conn.Write(encodeError("wrong number of arguments for 'rpush' command"))
+				continue
+			}
+			for i := 2; i < len(commands); i++ {
+				dbList[commands[1]] = append(dbList[commands[1]], commands[i])
+			}
+			conn.Write(encodeInteger(len(dbList[commands[1]])))
 		}
 	}
 }
@@ -83,4 +120,8 @@ func encodeBulkString(str string) []byte {
 
 func encodeInteger(x int) []byte {
 	return []byte(fmt.Sprintf(":%d\r\n", x))
+}
+
+func encodeError(str string) []byte {
+	return []byte("-ERR " + str + "\r\n")
 }
