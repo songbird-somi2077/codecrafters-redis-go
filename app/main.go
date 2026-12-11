@@ -121,10 +121,16 @@ func handleConn(conn net.Conn) {
 				conn.Write([]byte("*0\r\n"))
 				continue
 			}
+			if l < 0 {
+				l = max(0, len(dbList[commands[1]])+l)
+			}
 			r, err := strconv.Atoi(commands[3])
 			if err != nil {
 				conn.Write(encodeError(err.Error()))
 				continue
+			}
+			if r < 0 {
+				r = max(0, len(dbList[commands[1]])+r)
 			}
 			if l > r {
 				conn.Write([]byte("*0\r\n"))
