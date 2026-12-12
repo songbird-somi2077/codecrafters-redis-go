@@ -58,6 +58,8 @@ func handleConn(conn net.Conn) {
 			resp = handleGet(db, commands)
 		case "rpush":
 			resp = handleRpush(dbList, commands)
+		case "lpush":
+			resp = handleLpush(dbList, commands)
 		case "lrange":
 			resp = handleLrange(dbList, commands)
 		default:

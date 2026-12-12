@@ -65,6 +65,20 @@ func handleRpush(dbList map[string][]string, commands []string) []byte {
 	return encodeInteger(len(dbList[commands[1]]))
 }
 
+func handleLpush(dbList map[string][]string, commands []string) []byte {
+	if len(commands) < 3 {
+		return encodeError("wrong number of arguments for 'lpush' command")
+	}
+
+	var buf []string
+	for i := len(commands) - 1; i > 1; i-- {
+		buf = append(buf, commands[i])
+	}
+	buf = append(buf, dbList[commands[1]]...)
+	dbList[commands[1]] = buf
+	return encodeInteger(len(dbList[commands[1]]))
+}
+
 func handleLrange(dbList map[string][]string, commands []string) []byte {
 	if len(commands) != 4 {
 		return encodeError("wrong number of arguments for 'lrange' command")
