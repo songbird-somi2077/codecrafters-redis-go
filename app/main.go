@@ -62,6 +62,8 @@ func handleConn(conn net.Conn) {
 			resp = handleLpush(dbList, commands)
 		case "lrange":
 			resp = handleLrange(dbList, commands)
+		case "llen":
+			resp = handleLlen(dbList, commands)
 		default:
 			resp = encodeError("no command")
 		}
