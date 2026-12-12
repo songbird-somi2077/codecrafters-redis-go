@@ -58,13 +58,13 @@ func handleConn(conn net.Conn) {
 		case "get":
 			resp = handleGet(stringStore, args)
 		case "rpush":
-			resp = handleRPush(listStore, args)
+			resp = handleRPush(listStore, chanStore, args)
 		case "lpush":
-			resp = handleLPush(listStore, args)
+			resp = handleLPush(listStore, chanStore, args)
 		case "lpop":
 			resp = handleLPop(listStore, args)
 		case "blpop":
-			resp = handleBlPop(listStore, args)
+			resp = handleBlPop(listStore, chanStore, args)
 		case "lrange":
 			resp = handleLRange(listStore, args)
 		case "llen":
