@@ -6,6 +6,8 @@ import (
 	"time"
 )
 
+var NULL_BULK_STRING = "$-1\r\n"
+
 func handleEcho(commands []string) []byte {
 	if len(commands) != 2 {
 		return (encodeError("wrong number of arguments for 'echo' command"))
@@ -73,6 +75,20 @@ func handleLpush(dbList map[string][]string, commands []string) []byte {
 		dbList[commands[1]] = append([]string{elem}, dbList[commands[1]]...)
 	}
 	return encodeInteger(len(dbList[commands[1]]))
+}
+
+func handleLpop(dbList map[string][]string, commands []string) []byte {
+	if len(commands) < 2 {
+		return encodeError("wrong number of arguments for 'lpop' command")
+	}
+	list := dbList[commands[1]]
+	if len(list) == 0 {
+		return []byte(NULL_BULK_STRING)
+	}
+	ret := list[0]
+	list = list[1:]
+	return encodeBulkString(ret)
+
 }
 
 func handleLrange(dbList map[string][]string, commands []string) []byte {

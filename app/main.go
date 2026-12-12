@@ -12,7 +12,7 @@ import (
 var _ = net.Listen
 var _ = os.Exit
 var db = make(map[string]string)
-var dbList = make(map[string][]string)
+var list = make(map[string][]string)
 
 func main() {
 	// You can use print statements as follows for debugging, they'll be visible when running tests.
@@ -57,13 +57,15 @@ func handleConn(conn net.Conn) {
 		case "get":
 			resp = handleGet(db, commands)
 		case "rpush":
-			resp = handleRpush(dbList, commands)
+			resp = handleRpush(list, commands)
 		case "lpush":
-			resp = handleLpush(dbList, commands)
+			resp = handleLpush(list, commands)
+		case "lpop":
+			resp = handleLpop(list, commands)
 		case "lrange":
-			resp = handleLrange(dbList, commands)
+			resp = handleLrange(list, commands)
 		case "llen":
-			resp = handleLlen(dbList, commands)
+			resp = handleLlen(list, commands)
 		default:
 			resp = encodeError("no command")
 		}
