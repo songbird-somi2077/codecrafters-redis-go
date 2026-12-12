@@ -6,122 +6,131 @@ import (
 	"time"
 )
 
-var NULL_BULK_STRING = "$-1\r\n"
+const nullBulkString = "$-1\r\n"
 
-func handleEcho(commands []string) []byte {
-	if len(commands) != 2 {
-		return (encodeError("wrong number of arguments for 'echo' command"))
+func handleEcho(args []string) []byte {
+	if len(args) != 2 {
+		return (encodeError("wrong number of arguments for 'echo' args"))
 	}
-	return encodeBulkString(commands[1])
+	return encodeBulkString(args[1])
 }
 
 func handlePing() []byte {
 	return encodeSimpleString("PONG")
 }
 
-func handleSet(db map[string]string, commands []string) []byte {
-	if len(commands) != 3 && len(commands) != 5 {
-		return encodeError("wrong number of arguments for 'set' command")
+func handleSet(stringStore map[string]string, args []string) []byte {
+	if len(args) != 3 && len(args) != 5 {
+		return encodeError("wrong number of arguments for 'set' args")
 	}
-	if len(commands) == 5 && strings.ToLower(commands[3]) != "px" {
-		return encodeError("wrong option for 'set' command")
+	if len(args) == 5 && strings.ToLower(args[3]) != "px" {
+		return encodeError("wrong option for 'set' args")
 	}
-	if len(commands) == 5 {
-		sec, err := strconv.Atoi(commands[4])
+	if len(args) == 5 {
+		ms, err := strconv.Atoi(args[4])
 		if err != nil {
 			return encodeError(err.Error())
 		}
-		if sec <= 0 {
+		if ms <= 0 {
 			return encodeError("expected positive second for option")
 		}
-		db[commands[1]] = commands[2]
+		stringStore[args[1]] = args[2]
 		go func() {
-			time.Sleep(time.Duration(sec) * time.Millisecond)
-			delete(db, commands[1])
+			time.Sleep(time.Duration(ms) * time.Millisecond)
+			delete(stringStore, args[1])
 		}()
-	} else if len(commands) == 3 {
-		db[commands[1]] = commands[2]
+	} else if len(args) == 3 {
+		stringStore[args[1]] = args[2]
 	}
 	return encodeSimpleString("OK")
 }
 
-func handleGet(db map[string]string, commands []string) []byte {
-	if len(commands) != 2 {
-		return encodeError("wrong number of arguments for 'get' command")
+func handleGet(stringStore map[string]string, args []string) []byte {
+	if len(args) != 2 {
+		return encodeError("wrong number of arguments for 'get' args")
 	}
-	str, ok := db[commands[1]]
+	val, ok := stringStore[args[1]]
 	if !ok {
-		return []byte("$-1\r\n")
+		return []byte(nullBulkString)
 	} else {
-		return encodeBulkString(str)
+		return encodeBulkString(val)
 	}
 }
 
-func handleRpush(dbList map[string][]string, commands []string) []byte {
-	if len(commands) < 3 {
-		return encodeError("wrong number of arguments for 'rpush' command")
+func handleRPush(listStore map[string][]string, args []string) []byte {
+	if len(args) < 3 {
+		return encodeError("wrong number of arguments for 'rpush' args")
 	}
-	for i := 2; i < len(commands); i++ {
-		dbList[commands[1]] = append(dbList[commands[1]], commands[i])
+	for i := 2; i < len(args); i++ {
+		listStore[args[1]] = append(listStore[args[1]], args[i])
 	}
-	return encodeInteger(len(dbList[commands[1]]))
+	return encodeInteger(len(listStore[args[1]]))
 }
 
-func handleLpush(dbList map[string][]string, commands []string) []byte {
-	if len(commands) < 3 {
-		return encodeError("wrong number of arguments for 'lpush' command")
+func handleLPush(listStore map[string][]string, args []string) []byte {
+	if len(args) < 3 {
+		return encodeError("wrong number of arguments for 'lpush' args")
 	}
-	for _, elem := range commands[2:] {
-		dbList[commands[1]] = append([]string{elem}, dbList[commands[1]]...)
+	for _, elem := range args[2:] {
+		listStore[args[1]] = append([]string{elem}, listStore[args[1]]...)
 	}
-	return encodeInteger(len(dbList[commands[1]]))
+	return encodeInteger(len(listStore[args[1]]))
 }
 
-func handleLpop(dbList map[string][]string, commands []string) []byte {
-	if len(commands) < 2 {
-		return encodeError("wrong number of arguments for 'lpop' command")
+func handleLPop(listStore map[string][]string, args []string) []byte {
+	if len(args) < 2 || len(args) > 3 {
+		return encodeError("wrong number of arguments for 'lpop' args")
 	}
-	list := dbList[commands[1]]
+
+	list := listStore[args[1]]
 	if len(list) == 0 {
-		return []byte(NULL_BULK_STRING)
+		return []byte(nullBulkString)
 	}
-	ret := list[0]
-	dbList[commands[1]] = list[1:]
-	return encodeBulkString(ret)
+	pivot := 1
+	if len(args) == 3 {
+		n, err := strconv.Atoi(args[2])
+		if err != nil {
+			return encodeError(err.Error())
+		}
+		pivot = n
+	}
+	popped := list[:pivot]
+	listStore[args[1]] = list[pivot:]
+	return encodeArray(popped)
 }
 
-func handleLrange(dbList map[string][]string, commands []string) []byte {
-	if len(commands) != 4 {
-		return encodeError("wrong number of arguments for 'lrange' command")
+func handleLRange(listStore map[string][]string, args []string) []byte {
+	if len(args) != 4 {
+		return encodeError("wrong number of arguments for 'lrange' args")
 	}
 
-	l, err := strconv.Atoi(commands[2])
+	start, err := strconv.Atoi(args[2])
 	if err != nil {
 		return encodeError(err.Error())
 	}
-	if l >= len(dbList[commands[1]]) {
+	if start >= len(listStore[args[1]]) {
 		return []byte("*0\r\n")
 	}
-	if l < 0 {
-		l = max(0, len(dbList[commands[1]])+l)
+	if start < 0 {
+		start = max(0, len(listStore[args[1]])+start)
 	}
-	r, err := strconv.Atoi(commands[3])
+	stop, err := strconv.Atoi(args[3])
 	if err != nil {
 		return encodeError(err.Error())
 	}
-	if r < 0 {
-		r = max(0, len(dbList[commands[1]])+r)
+	if stop < 0 {
+		stop = max(0, len(listStore[args[1]])+stop)
 	}
-	if l > r {
+	if start > stop {
 		return []byte("*0\r\n")
 	}
-	r = min(r, len(dbList[commands[1]])-1)
-	return encodeArray(dbList[commands[1]][l : r+1])
+	stop = min(stop, len(listStore[args[1]])-1)
+	return encodeArray(listStore[args[1]][start : stop+1])
 }
 
-func handleLlen(dbList map[string][]string, commands []string) []byte {
-	if len(commands) < 2 {
-		return encodeError("wrong number of arguments for 'llen' command")
+func handleLLen(listStore map[string][]string, args []string) []byte {
+	if len(args) < 2 {
+		return encodeError("wrong number of arguments for 'llen' args")
 	}
-	return encodeInteger(len(dbList[commands[1]]))
+	return encodeInteger(len(listStore[args[1]]))
 }
