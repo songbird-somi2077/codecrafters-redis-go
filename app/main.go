@@ -69,6 +69,8 @@ func handleConn(conn net.Conn) {
 			resp = handleLRange(listStore, args)
 		case "llen":
 			resp = handleLLen(listStore, args)
+		case "type":
+			resp = handleType(stringStore, args)
 		default:
 			resp = encodeError("no command")
 		}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -122,7 +123,7 @@ func handleLPop(listStore map[string][]string, args []string) []byte {
 	return encodeArray(popped)
 }
 
-func handleBlPop(listStore map[string][]string, chanStore map[string][]chan string, args []string) []byte {
+func handleBlPop(stringStore map[string][]string, chanStore map[string][]chan string, args []string) []byte {
 	if len(args) != 3 {
 		return encodeError("wrong number of arguments for 'blpop' command")
 	}
@@ -134,9 +135,9 @@ func handleBlPop(listStore map[string][]string, chanStore map[string][]chan stri
 	if sec < 0 {
 		return encodeError("expected non-negative time for option")
 	}
-	if len(listStore[key]) > 0 {
-		val := listStore[key][0]
-		listStore[key] = listStore[key][1:]
+	if len(stringStore[key]) > 0 {
+		val := stringStore[key][0]
+		stringStore[key] = stringStore[key][1:]
 		return encodeArray([]string{key, val})
 	}
 	ch := make(chan string, 1)
@@ -193,6 +194,21 @@ func handleLLen(listStore map[string][]string, args []string) []byte {
 		return encodeError("wrong number of arguments for 'llen' command")
 	}
 	return encodeInteger(len(listStore[args[1]]))
+}
+
+func handleType(listStore map[string]string, args []string) []byte {
+	if len(args) != 2 {
+		return encodeError("wrong number of aguments for 'type' command")
+	}
+	key := args[1]
+	val, ok := listStore[key]
+	var res []byte
+	if !ok {
+		res = encodeSimpleString("none")
+	} else {
+		res = encodeSimpleString(reflect.TypeOf(val).String())
+	}
+	return res
 }
 
 func serveWaiter(listStore map[string][]string, chanStore map[string][]chan string, key string) {
