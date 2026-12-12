@@ -11,8 +11,9 @@ import (
 // Ensures gofmt doesn't remove the "net" and "os" imports in stage 1 (feel free to remove this!)
 var _ = net.Listen
 var _ = os.Exit
-var sStroe = make(map[string]string)
-var lStore = make(map[string][]string)
+var stringStore = make(map[string]string)
+var listStore = make(map[string][]string)
+var chanStore = make(map[string][]chan string)
 
 func main() {
 	// You can use print statements as follows for debugging, they'll be visible when running tests.
@@ -38,34 +39,36 @@ func handleConn(conn net.Conn) {
 	defer conn.Close()
 	r := bufio.NewReader(conn)
 	for {
-		command, err := readArray(r)
+		args, err := readArray(r)
 		var resp []byte
 		if err != nil {
 			break
 		}
-		if len(command) == 0 {
+		if len(args) == 0 {
 			conn.Write(encodeError("no command"))
 			continue
 		}
-		switch strings.ToLower(command[0]) {
+		switch strings.ToLower(args[0]) {
 		case "echo":
-			resp = handleEcho(command)
+			resp = handleEcho(args)
 		case "ping":
 			resp = handlePing()
 		case "set":
-			resp = handleSet(sStroe, command)
+			resp = handleSet(stringStore, args)
 		case "get":
-			resp = handleGet(sStroe, command)
+			resp = handleGet(stringStore, args)
 		case "rpush":
-			resp = handleRPush(lStore, command)
+			resp = handleRPush(listStore, args)
 		case "lpush":
-			resp = handleLPush(lStore, command)
+			resp = handleLPush(listStore, args)
 		case "lpop":
-			resp = handleLPop(lStore, command)
+			resp = handleLPop(listStore, args)
+		case "blpop":
+			resp = handleBlPop(listStore, args)
 		case "lrange":
-			resp = handleLRange(lStore, command)
+			resp = handleLRange(listStore, args)
 		case "llen":
-			resp = handleLLen(lStore, command)
+			resp = handleLLen(listStore, args)
 		default:
 			resp = encodeError("no command")
 		}

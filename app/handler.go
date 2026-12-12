@@ -10,7 +10,7 @@ const nullBulkString = "$-1\r\n"
 
 func handleEcho(args []string) []byte {
 	if len(args) != 2 {
-		return (encodeError("wrong number of arguments for 'echo' args"))
+		return (encodeError("wrong number of arguments for 'echo' command"))
 	}
 	return encodeBulkString(args[1])
 }
@@ -21,10 +21,10 @@ func handlePing() []byte {
 
 func handleSet(stringStore map[string]string, args []string) []byte {
 	if len(args) != 3 && len(args) != 5 {
-		return encodeError("wrong number of arguments for 'set' args")
+		return encodeError("wrong number of arguments for 'set' command")
 	}
 	if len(args) == 5 && strings.ToLower(args[3]) != "px" {
-		return encodeError("wrong option for 'set' args")
+		return encodeError("wrong option for 'set' command")
 	}
 	if len(args) == 5 {
 		ms, err := strconv.Atoi(args[4])
@@ -47,7 +47,7 @@ func handleSet(stringStore map[string]string, args []string) []byte {
 
 func handleGet(stringStore map[string]string, args []string) []byte {
 	if len(args) != 2 {
-		return encodeError("wrong number of arguments for 'get' args")
+		return encodeError("wrong number of arguments for 'command' args")
 	}
 	val, ok := stringStore[args[1]]
 	if !ok {
@@ -57,29 +57,35 @@ func handleGet(stringStore map[string]string, args []string) []byte {
 	}
 }
 
-func handleRPush(listStore map[string][]string, args []string) []byte {
+func handleRPush(listStore map[string][]string, chanStore map[string][]chan string, args []string) []byte {
 	if len(args) < 3 {
-		return encodeError("wrong number of arguments for 'rpush' args")
+		return encodeError("wrong number of arguments for 'command' args")
 	}
+	key := args[1]
 	for i := 2; i < len(args); i++ {
-		listStore[args[1]] = append(listStore[args[1]], args[i])
+		listStore[key] = append(listStore[key], args[i])
 	}
-	return encodeInteger(len(listStore[args[1]]))
+	cnt := len(listStore[key])
+	serveWaiter(listStore, chanStore, key)
+	return encodeInteger(cnt)
 }
 
-func handleLPush(listStore map[string][]string, args []string) []byte {
+func handleLPush(listStore map[string][]string, chanStore map[string][]chan string, args []string) []byte {
 	if len(args) < 3 {
-		return encodeError("wrong number of arguments for 'lpush' args")
+		return encodeError("wrong number of arguments for 'lpush' command")
 	}
+	key := args[1]
 	for _, elem := range args[2:] {
-		listStore[args[1]] = append([]string{elem}, listStore[args[1]]...)
+		listStore[key] = append([]string{elem}, listStore[key]...)
 	}
-	return encodeInteger(len(listStore[args[1]]))
+	cnt := len(listStore[key])
+	serveWaiter(listStore, chanStore, key)
+	return encodeInteger(cnt)
 }
 
 func handleLPop(listStore map[string][]string, args []string) []byte {
 	if len(args) < 2 || len(args) > 3 {
-		return encodeError("wrong number of arguments for 'lpop' args")
+		return encodeError("wrong number of arguments for 'lpop' command")
 	}
 
 	list := listStore[args[1]]
@@ -91,18 +97,41 @@ func handleLPop(listStore map[string][]string, args []string) []byte {
 		listStore[args[1]] = list[1:]
 		return encodeBulkString(popped)
 	}
-	pivot, err := strconv.Atoi(args[2])
+	count, err := strconv.Atoi(args[2])
 	if err != nil {
 		return encodeError(err.Error())
 	}
-	popped := list[:pivot]
-	listStore[args[1]] = list[pivot:]
+	if count < 0 {
+		return encodeError("expected non-negative count")
+	}
+	if count > len(listStore[args[1]]) {
+		count = len(listStore[args[1]])
+	}
+	popped := list[:count]
+	listStore[args[1]] = list[count:]
 	return encodeArray(popped)
+}
+
+func handleBlPop(listStore map[string][]string, chanStore map[string][]chan string, args []string) []byte {
+	if len(args) < 3 {
+		return encodeError("wrong number of arguments for 'blpop' command")
+	}
+	key := args[1]
+	if len(listStore[key]) > 0 {
+		val := listStore[key][0]
+		listStore[key] = listStore[key][1:]
+		return encodeArray([]string{key, val})
+	}
+	ch := make(chan string, 1)
+	chanStore[key] = append(chanStore[key], ch)
+	val := <-ch
+
+	return encodeArray([]string{key, val})
 }
 
 func handleLRange(listStore map[string][]string, args []string) []byte {
 	if len(args) != 4 {
-		return encodeError("wrong number of arguments for 'lrange' args")
+		return encodeError("wrong number of arguments for 'lrange' command")
 	}
 
 	start, err := strconv.Atoi(args[2])
@@ -131,7 +160,19 @@ func handleLRange(listStore map[string][]string, args []string) []byte {
 
 func handleLLen(listStore map[string][]string, args []string) []byte {
 	if len(args) < 2 {
-		return encodeError("wrong number of arguments for 'llen' args")
+		return encodeError("wrong number of arguments for 'llen' command")
 	}
 	return encodeInteger(len(listStore[args[1]]))
+}
+
+func serveWaiter(listStore map[string][]string, chanStore map[string][]chan string, key string) {
+	if len(chanStore[key]) == 0 || len(listStore[key]) == 0 {
+		return
+	}
+	ch := chanStore[key][0]
+	val := listStore[key][0]
+	listStore[key] = listStore[key][1:]
+	chanStore[key] = chanStore[key][1:]
+	ch <- val
+	return
 }
