@@ -70,12 +70,9 @@ func handleLpush(dbList map[string][]string, commands []string) []byte {
 		return encodeError("wrong number of arguments for 'lpush' command")
 	}
 
-	var buf []string
-	for i := len(commands) - 1; i > 1; i-- {
-		buf = append(buf, commands[i])
+	for _, elem := range commands[2:] {
+		dbList[commands[1]] = append([]string{elem}, dbList[commands[1]]...)
 	}
-	buf = append(buf, dbList[commands[1]]...)
-	dbList[commands[1]] = buf
 	return encodeInteger(len(dbList[commands[1]]))
 }
 
