@@ -86,13 +86,14 @@ func handleLPop(listStore map[string][]string, args []string) []byte {
 	if len(list) == 0 {
 		return []byte(nullBulkString)
 	}
-	pivot := 1
-	if len(args) == 3 {
-		n, err := strconv.Atoi(args[2])
-		if err != nil {
-			return encodeError(err.Error())
-		}
-		pivot = n
+	if len(args) == 2 {
+		popped := listStore[args[1]][0]
+		listStore[args[1]] = list[1:]
+		return encodeBulkString(popped)
+	}
+	pivot, err := strconv.Atoi(args[2])
+	if err != nil {
+		return encodeError(err.Error())
 	}
 	popped := list[:pivot]
 	listStore[args[1]] = list[pivot:]
