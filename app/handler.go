@@ -86,9 +86,8 @@ func handleLpop(dbList map[string][]string, commands []string) []byte {
 		return []byte(NULL_BULK_STRING)
 	}
 	ret := list[0]
-	list = list[1:]
+	dbList[commands[1]] = list[1:]
 	return encodeBulkString(ret)
-
 }
 
 func handleLrange(dbList map[string][]string, commands []string) []byte {
