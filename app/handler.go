@@ -104,7 +104,7 @@ func handleLrange(dbList map[string][]string, commands []string) []byte {
 	return encodeArray(dbList[commands[1]][l : r+1])
 }
 
-func LLEN(dbList map[string][]string, commands []string) []byte {
+func handleLlen(dbList map[string][]string, commands []string) []byte {
 	if len(commands) < 2 {
 		return encodeError("wrong number of arguments for 'llen' command")
 	}
