@@ -1,12 +1,16 @@
 package main
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
 
-const nullBulkString = "$-1\r\n"
+const (
+	nullBulkString = "$-1\r\n"
+	nullArray      = "*-1\r\n"
+)
 
 func handleEcho(args []string) []byte {
 	if len(args) != 2 {
@@ -32,7 +36,7 @@ func handleSet(stringStore map[string]string, args []string) []byte {
 			return encodeError(err.Error())
 		}
 		if ms <= 0 {
-			return encodeError("expected positive second for option")
+			return encodeError("expected positive time for option")
 		}
 		stringStore[args[1]] = args[2]
 		go func() {
@@ -62,11 +66,14 @@ func handleRPush(listStore map[string][]string, chanStore map[string][]chan stri
 		return encodeError("wrong number of arguments for 'command' args")
 	}
 	key := args[1]
-	for i := 2; i < len(args); i++ {
-		listStore[key] = append(listStore[key], args[i])
+	n := len(args) - 2
+	for i := range n {
+		listStore[key] = append(listStore[key], args[i+2])
 	}
 	cnt := len(listStore[key])
-	serveWaiter(listStore, chanStore, key)
+	for range n {
+		serveWaiter(listStore, chanStore, key)
+	}
 	return encodeInteger(cnt)
 }
 
@@ -75,11 +82,14 @@ func handleLPush(listStore map[string][]string, chanStore map[string][]chan stri
 		return encodeError("wrong number of arguments for 'lpush' command")
 	}
 	key := args[1]
+	n := len(args) - 2
 	for _, elem := range args[2:] {
 		listStore[key] = append([]string{elem}, listStore[key]...)
 	}
 	cnt := len(listStore[key])
-	serveWaiter(listStore, chanStore, key)
+	for range n {
+		serveWaiter(listStore, chanStore, key)
+	}
 	return encodeInteger(cnt)
 }
 
@@ -113,10 +123,17 @@ func handleLPop(listStore map[string][]string, args []string) []byte {
 }
 
 func handleBlPop(listStore map[string][]string, chanStore map[string][]chan string, args []string) []byte {
-	if len(args) < 3 {
+	if len(args) != 3 {
 		return encodeError("wrong number of arguments for 'blpop' command")
 	}
 	key := args[1]
+	sec, err := strconv.ParseFloat(args[2], 64)
+	if err != nil {
+		return encodeError(err.Error())
+	}
+	if sec < 0 {
+		return encodeError("expected non-negative time for option")
+	}
 	if len(listStore[key]) > 0 {
 		val := listStore[key][0]
 		listStore[key] = listStore[key][1:]
@@ -124,9 +141,22 @@ func handleBlPop(listStore map[string][]string, chanStore map[string][]chan stri
 	}
 	ch := make(chan string, 1)
 	chanStore[key] = append(chanStore[key], ch)
-	val := <-ch
-
-	return encodeArray([]string{key, val})
+	if sec == 0 {
+		val := <-ch
+		return encodeArray([]string{key, val})
+	}
+	var res []byte
+	select {
+	case <-time.After(time.Duration(sec * float64(time.Second))):
+		res = []byte(nullArray)
+	case val := <-ch:
+		res = encodeArray([]string{key, val})
+	}
+	i := slices.Index(chanStore[key], ch)
+	if i != -1 {
+		chanStore[key] = slices.Delete(chanStore[key], i, i+1)
+	}
+	return res
 }
 
 func handleLRange(listStore map[string][]string, args []string) []byte {
@@ -174,5 +204,4 @@ func serveWaiter(listStore map[string][]string, chanStore map[string][]chan stri
 	listStore[key] = listStore[key][1:]
 	chanStore[key] = chanStore[key][1:]
 	ch <- val
-	return
 }
